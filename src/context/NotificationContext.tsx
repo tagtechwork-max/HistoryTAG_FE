@@ -11,7 +11,7 @@ import {
   isTokenExpired,
   tryRefreshAccessToken,
 } from "../api/client";
-import { stripUrlFragmentForWebSocket } from "../utils/sockJsUrl";
+import { stripUrlFragmentForWebSocket, WEBSOCKET_ENABLED } from "../utils/sockJsUrl";
 import { normalizeSecureUrl } from "../utils/secureUrl";
 
 type Notification = any;
@@ -286,12 +286,12 @@ export const NotificationProvider: React.FC<{ children: React.ReactNode }> = ({ 
 
     // choose connection strategy: STOMP (preferred) -> SSE -> WebSocket -> polling
     const stompUrlRaw = import.meta.env.VITE_NOTIFICATION_STOMP_URL as string | undefined;
-    const stompUrl = stompUrlRaw
+    const stompUrl = WEBSOCKET_ENABLED && stompUrlRaw
       ? stripUrlFragmentForWebSocket(stompUrlRaw)
       : undefined;
     const stompDest = (import.meta.env.VITE_NOTIFICATION_STOMP_DEST as string | undefined) || "/user/queue/notifications";
     const sseUrl = import.meta.env.VITE_NOTIFICATION_SSE_URL as string | undefined;
-    const wsUrl = import.meta.env.VITE_NOTIFICATION_WS_URL as string | undefined;
+    const wsUrl = WEBSOCKET_ENABLED ? (import.meta.env.VITE_NOTIFICATION_WS_URL as string | undefined) : undefined;
 
     // console.log("[NotificationContext] STOMP env", { stompUrl, stompDest, hasToken: !!currentToken });
 

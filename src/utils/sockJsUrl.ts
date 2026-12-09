@@ -1,3 +1,5 @@
+export const WEBSOCKET_ENABLED = import.meta.env.VITE_WEBSOCKET_ENABLED === "true";
+
 /**
  * Browser WebSocket / SockJS reject URLs that contain a fragment (#...).
  * Strip fragments from build-time env URLs.

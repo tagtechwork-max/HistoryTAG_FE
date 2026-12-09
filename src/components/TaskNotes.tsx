@@ -6,7 +6,7 @@ import {
   getAuthToken,
   getStoredAccessToken,
 } from "../api/client";
-import { stripUrlFragmentForWebSocket } from "../utils/sockJsUrl";
+import { stripUrlFragmentForWebSocket, WEBSOCKET_ENABLED } from "../utils/sockJsUrl";
 
 const API_ROOT = import.meta.env.VITE_API_URL || "";
 // ✅ SockJS cần URL HTTP (không phải ws://), nó sẽ tự động upgrade sang WebSocket
@@ -293,7 +293,7 @@ export default function TaskNotes({
 
   // WebSocket subscription for real-time updates
   useEffect(() => {
-    if (!taskId) return;
+    if (!WEBSOCKET_ENABLED || !taskId) return;
 
     void connectWebSocket();
 

@@ -7,7 +7,7 @@ import {
   getAuthToken,
   getStoredAccessToken,
 } from '../api/client';
-import { stripUrlFragmentForWebSocket } from '../utils/sockJsUrl';
+import { stripUrlFragmentForWebSocket, WEBSOCKET_ENABLED } from '../utils/sockJsUrl';
 
 interface WebSocketContextType {
   subscribe: (destination: string, callback: (message: any) => void) => () => void;
@@ -58,6 +58,8 @@ export const WebSocketProvider: React.FC<{ children: React.ReactNode }> = ({ chi
   }, []);
 
   const connect = useCallback(() => {
+    if (!WEBSOCKET_ENABLED) return;
+
     try {
       const token = getAuthToken() || getStoredAccessToken();
       if (!token) {
