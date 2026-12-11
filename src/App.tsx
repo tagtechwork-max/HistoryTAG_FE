@@ -97,7 +97,7 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
 
 export default function App() {
   return (
-    <div className="font-outfit overflow-x-hidden w-full max-w-full">
+    <div className="font-outfit overflow-x-hidden [&:has([data-sticky-table-footer])]:overflow-x-clip w-full max-w-full">
           <Toaster
             position="top-right"
             containerStyle={{

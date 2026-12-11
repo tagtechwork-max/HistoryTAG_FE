@@ -142,6 +142,11 @@ export async function getHardwareById(id: number) {
   }
 }
 
+export async function deleteBusinessContract(id: number, canManage = false) {
+  const base = getBase('DELETE', canManage);
+  await api.delete(`${base}/business/contracts/${id}`);
+}
+
 export async function deleteBusiness(id: number, canManage: boolean = false) {
   const base = getBase('DELETE', canManage);
   const res = await api.delete(`${base}/business/${id}`);

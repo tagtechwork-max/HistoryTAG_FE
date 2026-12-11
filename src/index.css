@@ -352,6 +352,11 @@ body {
   overflow-y: scroll;
   overflow-x: hidden;
 }
+body:has([data-sticky-table-footer]) {
+  overflow-x: clip;
+  overflow-y: visible;
+}
+
 @utility custom-scrollbar {
   &::-webkit-scrollbar {
     @apply size-1.5;
