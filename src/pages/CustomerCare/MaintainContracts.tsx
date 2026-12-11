@@ -3,6 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import ComponentCard from "../../components/common/ComponentCard";
 import PageMeta from "../../components/common/PageMeta";
 import Pagination from "../../components/common/Pagination";
+import StickyTableFooter from "../../components/common/StickyTableFooter";
 import { AiOutlineEye, AiOutlineEdit, AiOutlineDelete } from "react-icons/ai";
 import { FiUser, FiClock, FiCalendar, FiDollarSign, FiFileText, FiEye, FiEdit3, FiTrash2, FiArrowUp, FiArrowDown, FiX, FiBriefcase, FiTag, FiCheckCircle, FiAlertCircle, FiDownload } from "react-icons/fi";
 import { FaHospitalAlt } from "react-icons/fa";
@@ -1666,10 +1667,28 @@ export default function MaintainContractsPage() {
               Danh sách hợp đồng bảo trì
             </h3>
           </div>
-          <div className="overflow-hidden">
-            <div className="overflow-x-auto">
+          <StickyTableFooter
+            footer={
+              !loading && totalElements > 0 && (
+                <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800">
+                  <Pagination
+                    currentPage={page}
+                    totalPages={totalPages}
+                    totalItems={totalElements}
+                    itemsPerPage={size}
+                    onPageChange={setPage}
+                    onItemsPerPageChange={(newSize) => {
+                      setSize(newSize);
+                      setPage(0);
+                    }}
+                    itemsPerPageOptions={[10, 20, 50]}
+                  />
+                </div>
+              )
+            }
+          >
               <table className="w-full divide-y divide-gray-200 dark:divide-gray-800">
-                <thead className="bg-gray-50 dark:bg-gray-800/50">
+                <thead className="relative z-30 bg-gray-50 dark:bg-gray-800">
                   <tr>
                     <th
                       className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400 cursor-pointer hover:bg-gray-100 dark:hover:bg-gray-700 transition"
@@ -1989,26 +2008,7 @@ export default function MaintainContractsPage() {
                   )}
                 </tbody>
               </table>
-            </div>
-          </div>
-
-          {/* Pagination */}
-          {!loading && totalElements > 0 && (
-            <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800">
-              <Pagination
-                currentPage={page}
-                totalPages={totalPages}
-                totalItems={totalElements}
-                itemsPerPage={size}
-                onPageChange={setPage}
-                onItemsPerPageChange={(newSize) => {
-                  setSize(newSize);
-                  setPage(0);
-                }}
-                itemsPerPageOptions={[10, 20, 50]}
-              />
-            </div>
-          )}
+          </StickyTableFooter>
         </div>
       </div>
 

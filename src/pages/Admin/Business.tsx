@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { searchHardware, searchHospitals, createBusiness, getBusinesses, getBusinessSummary, updateBusiness, deleteBusiness, getBusinessById, getHardwareById, getBusinessPicOptions, createBusinessContract, updateBusinessContract, getBusinessContracts, getBusinessContractSummary, getBusinessContract, updateBusinessContractStatus, type BusinessContractInput, type BusinessContractRecord, type BusinessContractSummary } from '../../api/business.api';
+import { searchHardware, searchHospitals, createBusiness, getBusinesses, getBusinessSummary, updateBusiness, deleteBusiness, deleteBusinessContract, getBusinessById, getHardwareById, getBusinessPicOptions, createBusinessContract, updateBusinessContract, getBusinessContracts, getBusinessContractSummary, getBusinessContract, updateBusinessContractStatus, type BusinessContractInput, type BusinessContractRecord, type BusinessContractSummary } from '../../api/business.api';
 import { getAllUsers } from '../../api/superadmin.api';
 import api from '../../api/client';
 import { toast as hotToast } from 'react-hot-toast';
@@ -23,6 +23,7 @@ import { FiCheckCircle, FiXCircle, FiDownload } from 'react-icons/fi';
 import ExcelJS from 'exceljs';
 import { motion, AnimatePresence } from 'framer-motion';
 import Pagination from '../../components/common/Pagination';
+import StickyTableFooter from "../../components/common/StickyTableFooter";
 import ComponentCard from '../../components/common/ComponentCard';
 import { normalizeBusinessContractName } from '../../utils/businessContract';
 import {
@@ -107,8 +108,7 @@ const BusinessPage: React.FC = () => {
   const [confirmCreateOpen, setConfirmCreateOpen] = useState(false);
   const [pendingCreateSubmit, setPendingCreateSubmit] = useState<{ payload: Record<string, unknown>; isUpdate: boolean; successMessage?: string } | null>(null);
   const [hospitalNameForConfirm, setHospitalNameForConfirm] = useState<string>("");
-  const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
-  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<{ id: number; contract?: BusinessContractRecord } | null>(null);
   const [bankName, setBankName] = useState<string>('');
   const [bankContactPerson, setBankContactPerson] = useState<string>('');
   const [paymentStatusValue, setPaymentStatusValue] = useState<'CHUA_THANH_TOAN' | 'DA_THANH_TOAN' | 'THANH_TOAN_HET'>('CHUA_THANH_TOAN');
@@ -2405,27 +2405,33 @@ const BusinessPage: React.FC = () => {
   }
 
   function handleDelete(id: number) {
-    setPendingDeleteId(id);
-    setConfirmDeleteOpen(true);
+    if (deletingId === null) setPendingDelete({ id });
   }
 
   async function confirmDelete() {
-    if (!pendingDeleteId) return;
-    const idToDelete = pendingDeleteId;
-    setConfirmDeleteOpen(false);
-    setPendingDeleteId(null);
-    setDeletingId(idToDelete);
+    if (!pendingDelete || deletingId !== null) return;
+    const { id, contract } = pendingDelete;
+    setPendingDelete(null);
+    setDeletingId(id);
     try {
-      await deleteBusiness(idToDelete, canManage);
-      setToast({ message: 'Đã xóa', type: 'success' });
-      await loadList();
-    } catch (e) { console.error(e); setToast({ message: 'Xóa thất bại', type: 'error' }); }
-    finally { setDeletingId(null); }
+      if (contract) {
+        await deleteBusinessContract(id, canManage);
+        if (contractPage > 0 && contractRows.length === 1) setContractPage((page) => page - 1);
+        setReloadKey((key) => key + 1);
+      } else {
+        await deleteBusiness(id, canManage);
+        await loadList();
+      }
+      setToast({ message: contract ? 'Đã xóa hợp đồng và các phân bổ' : 'Đã xóa', type: 'success' });
+    } catch (error: any) {
+      setToast({ message: error?.response?.data?.message || 'Xóa thất bại', type: 'error' });
+    } finally {
+      setDeletingId(null);
+    }
   }
 
   function cancelDelete() {
-    setConfirmDeleteOpen(false);
-    setPendingDeleteId(null);
+    setPendingDelete(null);
   }
 
   // auto dismiss toasts
@@ -2724,7 +2730,7 @@ const BusinessPage: React.FC = () => {
 
       {/* Confirm Delete Modal */}
       <AnimatePresence>
-        {confirmDeleteOpen && pendingDeleteId !== null && (
+        {pendingDelete && (
           <div className="fixed inset-0 z-[110] flex items-center justify-center p-4 backdrop-blur-sm">
             <div className="absolute inset-0 bg-black/50" onClick={cancelDelete} />
             <motion.div
@@ -2746,7 +2752,9 @@ const BusinessPage: React.FC = () => {
                     </h3>
                     <div className="mt-3 p-3 bg-red-50 border border-red-200 rounded-lg">
                       <p className="text-sm text-red-700">
-                        Bạn có chắc chắn muốn xóa hợp đồng kinh doanh này? Hành động này không thể hoàn tác.
+                        {pendingDelete.contract
+                          ? `Xóa hợp đồng ${pendingDelete.contract.contractCode || pendingDelete.id} cùng tất cả phân bổ bệnh viện và lịch sử thanh toán của hợp đồng? Hành động này không thể hoàn tác.`
+                          : 'Bạn có chắc chắn muốn xóa hợp đồng kinh doanh này? Hành động này không thể hoàn tác.'}
                       </p>
                     </div>
                   </div>
@@ -3048,11 +3056,25 @@ const BusinessPage: React.FC = () => {
         )}
       </ComponentCard>
       {contractView && (
-        <div className="mt-10.5 mb-6 overflow-hidden rounded-2xl border border-gray-200 bg-white">
+        <div className="mt-10.5 mb-6 rounded-2xl border border-gray-200 bg-white">
           <div className="flex items-center justify-between border-b border-gray-200 px-6 py-5"><h3 className="text-base font-medium text-gray-800">Danh sách hợp đồng</h3><span className="text-sm text-gray-500">Mỗi dòng là một hợp đồng; bấm xem để mở các viện được phân bổ.</span></div>
-          <div className="overflow-x-auto">
+          <StickyTableFooter
+            footer={
+              <div className="border-t border-gray-200 px-6 py-4">
+                <Pagination
+                  currentPage={contractPage}
+                  totalPages={contractPages}
+                  totalItems={contractTotalItems}
+                  itemsPerPage={contractItemsPerPage}
+                  onPageChange={setContractPage}
+                  onItemsPerPageChange={(size) => { setContractItemsPerPage(size); setContractPage(0); }}
+                  showItemsPerPage={true}
+                />
+              </div>
+            }
+          >
             <table className="w-full min-w-[1100px] divide-y divide-gray-200">
-              <thead className="bg-gray-50"><tr className="text-left text-xs font-semibold uppercase tracking-wider text-gray-600">
+              <thead className="relative z-30 bg-gray-50"><tr className="text-left text-xs font-semibold uppercase tracking-wider text-gray-600">
                 <th className="whitespace-nowrap px-4 py-3 text-center">STT</th><th className="whitespace-nowrap px-4 py-3">Mã hợp đồng</th><th className="px-4 py-3">Bên ký</th><th className="whitespace-nowrap px-4 py-3">Số viện</th>
                 {([
                   ['totalPrice', 'Tổng tiền'],
@@ -3064,14 +3086,15 @@ const BusinessPage: React.FC = () => {
                   </button>
                 </th>)}
                 <th className="whitespace-nowrap px-4 py-3">Trạng thái</th><th className="sticky right-0 z-20 whitespace-nowrap border-l border-gray-200 bg-gray-50 px-4 py-3 text-center">Thao tác</th>
-              </tr></thead>
-              <tbody className="divide-y divide-gray-200">
-                {contractTotalItems > 0 && <tr className="border-b border-gray-200 bg-blue-50/70 font-semibold text-gray-900">
+              </tr>
+                {contractTotalItems > 0 && <tr className="border-b border-gray-200 bg-blue-50 font-semibold text-gray-900">
                   <td className="whitespace-nowrap px-4 py-3 text-center text-sm font-bold">Tổng</td><td className="px-4 py-3"></td><td className="px-4 py-3"></td><td className="px-4 py-3"></td>
                   <td className="whitespace-nowrap px-4 py-3">{Number(contractSummary.totalPrice || 0).toLocaleString('vi-VN')} ₫</td>
                   <td className={`whitespace-nowrap px-4 py-3 ${contractSummary.totalDebt > 0 ? 'text-red-600' : 'text-green-600'}`}>{Number(contractSummary.totalDebt || 0).toLocaleString('vi-VN')} ₫</td>
-                  <td className="whitespace-nowrap px-4 py-3 text-center">{Number(contractSummary.totalQuantity || 0).toLocaleString('vi-VN')}</td><td className="px-4 py-3"></td><td className="sticky right-0 z-10 whitespace-nowrap border-l border-blue-100/60 bg-blue-50/70 px-4 py-3"></td>
+                  <td className="whitespace-nowrap px-4 py-3 text-center">{Number(contractSummary.totalQuantity || 0).toLocaleString('vi-VN')}</td><td className="px-4 py-3"></td><td className="sticky right-0 z-10 whitespace-nowrap border-l border-blue-100/60 bg-blue-50 px-4 py-3"></td>
                 </tr>}
+              </thead>
+              <tbody className="divide-y divide-gray-200">
                 {contractRows.length === 0 ? <tr><td colSpan={9} className="px-4 py-10 text-center text-gray-500">Chưa có hợp đồng</td></tr> : sortedContractRows.map((contract, index) => <tr key={contract.id} className="group transition hover:bg-gray-50">
                   <td className="whitespace-nowrap px-4 py-3 text-center text-gray-500">{contractPage * contractItemsPerPage + index + 1}</td>
                   <td className="px-4 py-3 font-semibold">{contract.contractCode || `HD${contract.id}`}</td>
@@ -3085,23 +3108,24 @@ const BusinessPage: React.FC = () => {
                     <div className="flex items-center justify-center gap-1">
                       <button type="button" aria-label={`Xem hợp đồng ${contract.contractCode || contract.id}`} title="Xem hợp đồng và các phân bổ" onClick={() => void showContractDetails(contract.id)} className="rounded-lg p-1.5 text-gray-500 transition hover:bg-blue-100 hover:text-blue-600"><EyeIcon style={{ width: 18, height: 18 }} /></button>
                       {canManage && <button type="button" aria-label="Sửa hợp đồng" title="Sửa" disabled={contractLoading} onClick={() => void openContractEditModal(contract.id)} className="rounded-lg p-1.5 text-gray-500 transition hover:bg-yellow-100 hover:text-orange-600 disabled:cursor-not-allowed disabled:opacity-50">{contractLoading ? <span className="block h-[18px] w-[18px] animate-spin rounded-full border-2 border-gray-300 border-t-orange-500" /> : <PencilIcon style={{ width: 18, height: 18 }} />}</button>}
+                      {canManage && (isSuperAdmin || contract.status !== 'CONTRACTED') && (
+                        <button
+                          type="button"
+                          aria-label={`Xóa hợp đồng ${contract.contractCode || contract.id}`}
+                          title="Xóa hợp đồng và các phân bổ"
+                          disabled={deletingId !== null}
+                          onClick={() => setPendingDelete({ id: contract.id, contract })}
+                          className="rounded-lg p-1.5 text-gray-500 transition hover:bg-red-100 hover:text-red-600 disabled:opacity-50"
+                        >
+                          <TrashBinIcon style={{ width: 18, height: 18 }} />
+                        </button>
+                      )}
                     </div>
                   </td>
                 </tr>)}
               </tbody>
             </table>
-          </div>
-          <div className="border-t border-gray-200 px-6 py-4">
-            <Pagination
-              currentPage={contractPage}
-              totalPages={contractPages}
-              totalItems={contractTotalItems}
-              itemsPerPage={contractItemsPerPage}
-              onPageChange={setContractPage}
-              onItemsPerPageChange={(size) => { setContractItemsPerPage(size); setContractPage(0); }}
-              showItemsPerPage={true}
-            />
-          </div>
+          </StickyTableFooter>
         </div>
       )}
       {!pageAllowed ? (
@@ -3488,6 +3512,26 @@ const BusinessPage: React.FC = () => {
                           placeholder="Nhập người liên hệ"
                         />
                       </div>}
+                      <div>
+                        <label className="block text-sm font-semibold mb-1 text-blue-600">Tổng tiền hợp đồng</label>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            value={formatNumber(totalContractValue)}
+                            onChange={(e) => {
+                              const parsed = parseFormattedNumber(e.target.value);
+                              handleTotalContractValueChange(parsed);
+                            }}
+                            onBlur={(e) => {
+                              const parsed = parseFormattedNumber(e.target.value);
+                              handleTotalContractValueChange(parsed);
+                            }}
+                            placeholder="Nhập tổng tiền hợp đồng"
+                            className={`w-full flex-1 rounded border px-3 py-2 ${fieldErrors.totalContractValue ? 'border-red-500' : 'border-blue-400'}`}
+                          />
+                        </div>
+                        {fieldErrors.totalContractValue && <div className="mt-1 text-sm text-red-600">{fieldErrors.totalContractValue}</div>}
+                      </div>
                       {!editingId && signingPartyType === 'SPONSOR' && <div className="md:col-span-2 rounded-xl border border-blue-100 bg-blue-50/50 p-4">
                         <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                           <div><div className="font-semibold text-gray-800">Phân bổ cho bệnh viện</div><p className="mt-1 text-xs text-gray-500">Nhập bệnh viện, phần cứng và số lượng tại từng dòng. Giá trị mỗi viện được chia theo số kiosk từ tổng tiền hợp đồng.</p></div>
@@ -3556,26 +3600,6 @@ const BusinessPage: React.FC = () => {
                         </div>
                         {fieldErrors.unitPrice && <div className="mt-1 text-sm text-red-600">{fieldErrors.unitPrice}</div>}
                       </div>}
-                      <div>
-                        <label className="block text-sm font-semibold mb-1 text-blue-600">Tổng tiền hợp đồng</label>
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="text"
-                            value={formatNumber(totalContractValue)}
-                            onChange={(e) => {
-                              const parsed = parseFormattedNumber(e.target.value);
-                              handleTotalContractValueChange(parsed);
-                            }}
-                            onBlur={(e) => {
-                              const parsed = parseFormattedNumber(e.target.value);
-                              handleTotalContractValueChange(parsed);
-                            }}
-                            placeholder="Nhập tổng tiền hợp đồng"
-                            className={`w-full flex-1 rounded border px-3 py-2 ${fieldErrors.totalContractValue ? 'border-red-500' : 'border-blue-400'}`}
-                          />
-                        </div>
-                        {fieldErrors.totalContractValue && <div className="mt-1 text-sm text-red-600">{fieldErrors.totalContractValue}</div>}
-                      </div>
                       {(Boolean(editingId) || signingPartyType === 'HOSPITAL') && <div>
                         <label className="block text-sm font-medium mb-1">Đơn giá (NET)</label>
                         <div className="flex items-center gap-2">
@@ -3947,10 +3971,23 @@ const BusinessPage: React.FC = () => {
                   Danh sách Kinh doanh
                 </h3>
               </div>
-              <div className="overflow-hidden">
-                <div className="overflow-x-auto">
+              <StickyTableFooter
+                footer={
+                  <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800">
+                    <Pagination
+                      currentPage={currentPage}
+                      totalPages={totalPages}
+                      totalItems={totalItems}
+                      itemsPerPage={itemsPerPage}
+                      onPageChange={(p) => setCurrentPage(p)}
+                      onItemsPerPageChange={(s) => { setItemsPerPage(s); setCurrentPage(0); }}
+                      showItemsPerPage={true}
+                    />
+                  </div>
+                }
+              >
                   <table className="w-full divide-y divide-gray-200 dark:divide-gray-800">
-                    <thead className="bg-gray-50 dark:bg-gray-800/50">
+                    <thead className="relative z-30 bg-gray-50 dark:bg-gray-800">
                       <tr>
                         <th className="whitespace-nowrap px-4 py-3 text-center text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400">STT</th>
                         <th className="px-4 py-3 text-left text-xs font-semibold uppercase tracking-wider text-gray-600 dark:text-gray-400">Bệnh viện</th>
@@ -4008,11 +4045,9 @@ const BusinessPage: React.FC = () => {
                           Thao tác
                         </th>
                       </tr>
-                    </thead>
-                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                       {/* Dòng Tổng ở đầu danh sách */}
                       {items.length > 0 && (
-                        <tr className="bg-blue-50/70 font-semibold text-gray-900 dark:bg-blue-950/40 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700/60">
+                        <tr className="bg-blue-50 font-semibold text-gray-900 dark:bg-blue-950 dark:text-gray-100 border-b border-gray-200 dark:border-gray-700/60">
                           {/* STT */}
                           <td className="whitespace-nowrap px-4 py-3 text-center text-sm font-bold text-gray-900 dark:text-white">
                             Tổng
@@ -4048,9 +4083,11 @@ const BusinessPage: React.FC = () => {
                           {/* Bảo hành */}
                           <td className="whitespace-nowrap px-4 py-3"></td>
                           {/* Thao tác */}
-                          <td className="sticky right-0 z-10 whitespace-nowrap border-l border-blue-100/60 bg-blue-50/70 px-4 py-3 text-center dark:border-gray-700 dark:bg-slate-800/90 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] dark:shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.3)]"></td>
+                          <td className="sticky right-0 z-10 whitespace-nowrap border-l border-blue-100/60 bg-blue-50 px-4 py-3 text-center dark:border-gray-700 dark:bg-slate-800/90 shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.06)] dark:shadow-[-4px_0_8px_-2px_rgba(0,0,0,0.3)]"></td>
                         </tr>
                       )}
+                    </thead>
+                    <tbody className="divide-y divide-gray-200 dark:divide-gray-800">
                       {items.length === 0 ? (
                         <tr>
                           <td colSpan={14} className="px-3 py-12 text-center text-gray-500 dark:text-gray-400">
@@ -4208,19 +4245,7 @@ const BusinessPage: React.FC = () => {
                       )}
                     </tbody>
                   </table>
-                </div>
-              </div>
-              <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-800">
-                <Pagination
-                  currentPage={currentPage}
-                  totalPages={totalPages}
-                  totalItems={totalItems}
-                  itemsPerPage={itemsPerPage}
-                  onPageChange={(p) => setCurrentPage(p)}
-                  onItemsPerPageChange={(s) => { setItemsPerPage(s); setCurrentPage(0); }}
-                  showItemsPerPage={true}
-                />
-              </div>
+              </StickyTableFooter>
             </div>
           </div>
         </div>

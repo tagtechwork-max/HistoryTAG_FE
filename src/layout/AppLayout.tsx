@@ -15,13 +15,13 @@ const LayoutContent: React.FC = () => {
         <Backdrop />
       </div>
       <div
-        className={`flex-1 transition-all duration-300 ease-in-out overflow-x-hidden ${
+        className={`flex-1 transition-all duration-300 ease-in-out overflow-x-hidden [&:has([data-sticky-table-footer])]:overflow-x-clip ${
           isExpanded ? "lg:ml-[290px]" : "lg:ml-[90px]"
         } ${isMobileOpen ? "ml-0" : ""}`}
       >
         <AppHeader />
         <RealtimeToast />
-        <div className="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6 overflow-x-hidden w-full">
+        <div className="p-4 mx-auto max-w-(--breakpoint-2xl) md:p-6 overflow-x-hidden [&:has([data-sticky-table-footer])]:overflow-x-clip w-full">
           <Outlet />
         </div>
       </div>
